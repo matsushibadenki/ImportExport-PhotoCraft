@@ -1,11 +1,18 @@
-# Cargo builds, test output, and the local Cargo cache
-/target/
-
-# Downloaded source archives and extracted upstream workspaces
+# ImportExport-PhotoCraft — generated dependencies, builds and test runs
+# Keep Cargo.lock, Photoshop scripts and samples/*.pcraft in version control.
 /.vendor/
-
-# Packaged Photoshop plug-ins and release archives
+/target/
 /dist/
+
+# Standalone builds and archives copied to the repository root
+/ImportExport-PhotoCraft.bundle/
+/ImportExport-PhotoCraft.dll
+/ImportExport-PhotoCraft-*.zip
+/importexport-photocraft-engine
+/importexport-photocraft-engine.exe
+*.dSYM/
+*.pdb
+*.rs.bk
 
 # Python tooling
 .venv/
@@ -13,8 +20,17 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 
-# Local IDE state and temporary files
+# Local environment and signing credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+*.p12
+*.pfx
+
+# Editor and IDE state
 .idea/
 .vs/
 .vscode/*.local.json
@@ -24,7 +40,7 @@ xcuserdata/
 *.swo
 *~
 
-# macOS and Windows filesystem metadata
+# macOS and Windows metadata
 .DS_Store
 ._*
 Thumbs.db
