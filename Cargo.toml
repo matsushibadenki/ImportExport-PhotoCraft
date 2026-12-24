@@ -1,0 +1,23 @@
+[package]
+name = "pcraft-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+craft-cms = { path = ".vendor/libs/crates/cms" }
+tiff = { version = "0.11", default-features = false }
+photocraft-format = { path = ".vendor/photocraft/crates/format" }
+photocraft-doc = { path = ".vendor/photocraft/crates/doc" }
+photocraft-compose = { path = ".vendor/photocraft/crates/compose" }
+photocraft-raster = { path = ".vendor/photocraft/crates/raster" }
+photocraft-color = { path = ".vendor/photocraft/crates/color" }
+photocraft-geom = { path = ".vendor/photocraft/crates/geom" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+anyhow = "1"
+tempfile = "3"
+percent-encoding = "2"
+
+[profile.release]
+strip = "debuginfo"
