@@ -1,23 +1,34 @@
 [package]
-name = "pcraft-engine"
+name = "importexport-photocraft-engine"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 publish = false
 
 [dependencies]
-craft-cms = { path = ".vendor/libs/crates/cms" }
-tiff = { version = "0.11", default-features = false }
+photocraft-io = { path = ".vendor/photocraft/crates/io" }
 photocraft-format = { path = ".vendor/photocraft/crates/format" }
 photocraft-doc = { path = ".vendor/photocraft/crates/doc" }
 photocraft-compose = { path = ".vendor/photocraft/crates/compose" }
 photocraft-raster = { path = ".vendor/photocraft/crates/raster" }
 photocraft-color = { path = ".vendor/photocraft/crates/color" }
 photocraft-geom = { path = ".vendor/photocraft/crates/geom" }
-image = { version = "0.25", default-features = false, features = ["png"] }
 anyhow = "1"
-tempfile = "3"
 percent-encoding = "2"
+tempfile = "3"
+
+[dev-dependencies]
+craft-cms = { path = ".vendor/libs/crates/cms" }
 
 [profile.release]
 strip = "debuginfo"
+[patch.crates-io]
+
+hayro = { path = ".vendor/libs/vendor/hayro" }
+hayro-interpret = { path = ".vendor/libs/vendor/hayro-interpret" }
+hayro-syntax = { path = ".vendor/libs/vendor/hayro-syntax" }
+hayro-jbig2 = { path = ".vendor/libs/vendor/hayro-jbig2" }
+linesweeper = { path = ".vendor/libs/vendor/linesweeper" }
+vello_common = { path = ".vendor/libs/vendor/vello_common" }
+vello_cpu = { path = ".vendor/libs/vendor/vello_cpu" }
+skrifa = { path = ".vendor/libs/vendor/skrifa" }

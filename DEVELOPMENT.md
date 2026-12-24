@@ -1,31 +1,40 @@
-# ImportExport-PhotoCraft development
+# ImportExport-PhotoCraft 開発ガイド
 
-ExtendScript handles the Illustrator document and file dialogs. The native ExternalObject library locates its sibling Rust executable using dladdr on macOS and GetModuleHandleExW on Windows. The library starts the engine directly without a shell. Each job has its own temporary directory, removed by the host after images have been embedded. Metadata uses percent-encoded UTF-8 fields over stdin/stdout. No network service runs.
+## ビルド
 
-## Build and verification
-
-Use 64-bit Rust 1.95 or newer, Python 3, curl and tar. A Mac needs Xcode Command Line Tools. Run from the source root.
+Rust 1.95以上、Python 3、tar、curlが必要です。macOSではXcode Command Line Toolsを使います。初回のみ依存ソースを取得します。公式ソースのリビジョンは `scripts/prepare.py`、Rust依存は `Cargo.lock` に固定しています。
 
 ```sh
 ./scripts/build-mac.sh
 export CARGO_HOME="$PWD/target/cargo"
-cargo test --release --locked
-cargo clippy --release --all-targets --locked --no-deps -- -D warnings
+cargo test --locked --release
+cargo clippy --locked --release --all-targets --no-deps -- -D warnings
 python3 tests/bridge.py
 ```
 
-Run tests/illustrator.jsx from Illustrator via Other Script after running the Rust tests. The script creates and closes only its test documents. It writes into target/ai-<timestamp> and uses HiraginoSans-W4. Run `python3 tests/verify_artwork.py` with Pillow to compare the rendered files. The P3 conversion assertion applies to sRGB working spaces.
+Windows x64はMSVC用Developer PowerShellで `./scripts/build-windows.ps1` を使います。実機試験は保留中です。
 
-Dependencies are pinned to [PhotoCraft 0.24.6](https://github.com/storytold/photocraft/tree/f1707fe6d3c058b392aa10fcef045ddaaa404780) and [craft-libs](https://github.com/storytold/craft-libs/tree/0352075f0a8acbd2e88290c6036838079dc6b6ea). The preparation script checks downloaded archives and redirects the PhotoCraft workspace's shared dependencies to local paths. The first build needs network access. The application uses photocraft-format, photocraft-compose and craft-cms directly. See the [native format](https://github.com/storytold/photocraft/blob/f1707fe6d3c058b392aa10fcef045ddaaa404780/book/src/formats/pcraft.md) and [Illustrator scripting instructions](https://helpx.adobe.com/au/illustrator/desktop/automate-visualize-data/automate-actions/install-and-run-scripts.html).
+## 構成とデータの扱い
 
-Windows packaging is prepared in scripts/build-windows.ps1 for Developer PowerShell with Rust MSVC. The DLL, EXE, file dialogs and actual color conversions need testing on Windows. The host integration test currently targets the Mac package and font.
+- `photoshop/` がPhotoshopのスクリプトメニュー、ファイル選択、複製とPSD保存を担当します。画素をJavaScriptで扱いません。
+- `bridge/lib.rs` はPhotoshopのExternalObject ABIに合わせたRust製のネイティブライブラリです。固定された隣接実行ファイルをシェルを介さず呼び出します。パーサーと描画用スレッドは変換ごとに終了します。
+- `src/main.rs` はパーセントエンコードしたパスと操作名を標準入力から受け付けます。`src/lib.rs` は [PhotoCraft](https://github.com/storytold/photocraft/tree/f1707fe6d3c058b392aa10fcef045ddaaa404780) のネイティブ形式・合成・PSD変換と [craft-libs](https://github.com/storytold/craft-libs/tree/0352075f0a8acbd2e88290c6036838079dc6b6ea) を利用します。
+- 書き出しはPSDのヘッダー、キャンバス寸法、デコード結果を確認し、プレビューと原寸合成を要求して符号化します。新しいバンドルを再読込し、サイズ・深度・最上位レイヤー数を検証します。新規保存は既存ファイルを置換しません。確認済みの上書きは同じディレクトリ内で一時ファイルを置換します。
+- macOSのバンドルはローカルテスト用のアドホック署名です。配布には署名・公証と依存ライセンスの確認が必要です。
 
-## Roadmap
+## 再現試験
 
-🟢 [Done] macOS arm64, native .pcraft ZIP read/write, RGB ICC, rendered layers and appearance comparisons, Japanese, English and Simplified Chinese UI.
+同梱サンプルは `cargo run --release --locked --example fixture` で再生成できます。Photoshopの「ファイル → スクリプト → 参照…」から `tests/photoshop.jsx` を実行します。テストは新規文書のみを操作し、結果と出力先を `target/photoshop-result.txt` に記録します。PASSの後、以下を実行してください。
 
-🟠 [Next] Preserve nested structure on repeated exports and extend native text and layer style mapping. Keep appearance comparisons as a regression check.
+```sh
+cargo test --locked --release --test photoshop_output -- --ignored --nocapture
+```
 
-🔴 [Later] Register a .aip file format through the Illustrator SDK and add high-bit-depth and print workflows.
+Photoshop 28.1.0で、RGB 8bitテストの再保存・統合保存と元の表示結果はRGBA8で一致しました。16bit Display P3サンプルはICCが一致し、合成後に透明度を掛けたRGBA8各成分の最大差は1階調でした。全作品での保証値ではありません。
 
-⭕️ [Pending] Windows host tests, Intel Mac tests, Apple Developer ID signing and notarization, independent verification in the PhotoCraft desktop application.
+## ロードマップ
+
+- 🟢 [Done] macOS arm64、RGB 8/16bit、レイヤーとグループ、非表示、不透明度、乗算、ICC、統合コピー、日英中の操作画面
+- 🟠 [Next] Adobe Photoshop C++ SDKを使うファイル形式プラグインと、標準保存ダイアログでの6文字の拡張子の検証
+- 🔴 [Later] 編集可能なテキスト、スマートオブジェクト、調整レイヤーの互換性テストを拡充
+- ⭕️ [Pending] Windows x64とIntel Macの実機検証、Developer ID署名と公証

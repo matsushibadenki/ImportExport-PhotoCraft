@@ -4,7 +4,7 @@
 # Downloaded source archives and extracted upstream workspaces
 /.vendor/
 
-# Packaged Illustrator extensions and release archives
+# Packaged Photoshop plug-ins and release archives
 /dist/
 
 # Python tooling

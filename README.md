@@ -1,65 +1,34 @@
-# ImportExport-PhotoCraft for Adobe Illustrator
+# ImportExport-PhotoCraft
 
-Version 0.1.0 opens PhotoCraft `.pcraft` files in Illustrator and exports the active artboard as a new `.pcraft` file. It runs locally on Apple Silicon Macs without PhotoCraft or Photoshop.
+Photoshop用のPhotoCraft（`.pcraft`）読み込み・書き出し拡張です。動作確認環境はApple Silicon搭載MacとPhotoshop 2027（28.1.0、日本語版）です。PhotoCraft本体のインストールやネット接続は不要です。
 
-**Keep your original artwork.** The extension renders paths, text frames, vertical type, masks, and effects into pixels. You can move and edit the resulting images in Illustrator. To change the original type, paths, or effect settings, reopen the source document.
+## 日本語
 
-## Quick start
+1. ZIPを展開し、フォルダの中身は一緒に保管してください。
+2. Photoshopで **ファイル → スクリプト → 参照…** を選び、`ImportExport-PhotoCraft.jsx` を実行します。
+3. **開く…** で同梱の `Orbit.pcraft` を開けます。フォルダ形式の作品は、その中の `manifest.json` を選びます。読み込んだ作品は未保存の新規文書になります。
+4. Photoshopで編集し、もう一度スクリプトを実行して **書き出す…** を選びます。拡張子は自動で付きます。書き出し先は単一の `.pcraft` ファイルです。
 
-1. Extract the macOS ZIP and keep the entire `ImportExport-PhotoCraft` folder together.
-2. In Illustrator, choose **File → Scripts → Other Script…** and select `ImportExport-PhotoCraft.jsx` in the extracted folder.
-3. Choose **Open…** to create a new RGB document from a `.pcraft` file, or **Export…** to save the active artboard. Choose a new filename each time. The extension never overwrites existing files.
+**レイヤーを保持** は初期設定でオンです。オフにすると、読み込み時はPhotoCraftの合成結果を、書き出し時はPhotoshopで表示中のレイヤーを統合したコピーを使います。元の文書は統合されません。
 
-For regular use, copy the extracted `ImportExport-PhotoCraft` folder into the **Scripts** folder under Illustrator’s language-specific presets and restart Illustrator. Launch **ImportExport-PhotoCraft** from **File → Scripts**. This release does not register a file type in Illustrator’s standard **Open** or **Save As** dialogs.
+毎回メニューから呼び出す場合は、展開したフォルダ一式をPhotoshopの `Presets/Scripts/` に置いてPhotoshopを再起動します。管理者権限が必要な場合があります。通常の「開く」「別名で保存」の形式一覧には追加されません。
 
-## Working with layers
+### 制限
 
-The default mode combines visible artwork into one image. Enable **Separate layers** before opening or exporting a document to work with individual top-level layers.
+- RGB 8bitと16bitで実機確認済み。色や半透明の境界に丸め差が出る場合があります。32bitはRustの変換試験のみです。
+- テキスト、スマートオブジェクト、調整レイヤー、効果やPhotoCraft固有の機能は完全な再現を保証できません。重要な作品は元ファイルを残し、別名で書き出してください。変換ライブラリの詳細な警告は英語です。
+- 一辺30,000 px、総画素数1億、単一ファイル形式の入力・出力と展開後のタイル・バイナリ総量はそれぞれ2 GiBまでです。転送用PSDの制約や利用可能なメモリにより、これ以下でも変換できない場合があります。
+- 処理中はPhotoshopの操作が一時的に止まります。ローカルの一時PSDは通常、処理終了時に削除します。強制終了後は一時フォルダに残る場合があります。
+- このMac用ビルドはアドホック署名です。Developer IDによる署名と公証は行っていません。
 
-**Separate layers includes hidden artwork in the exported file.** Use the default mode when sharing only the visible result. During layered export, the extension temporarily changes layer visibility and restores it afterward. These changes may appear in Illustrator’s undo history.
+## English
 
-| Mode | What to expect |
-| --- | --- |
-| Merged | One image with transparency. On import, the extension uses the full-size composite when available. Otherwise, it renders the document with PhotoCraft’s compositor. |
-| Separate layers | Each supported top-level layer becomes a raster image with its name, stacking order, and visibility. Nested groups are rendered as single images. |
-| Appearance fallback | If the layers cannot reproduce the original appearance, the extension uses a merged image. On export, it also keeps the individual images in a hidden group. |
+Keep the extracted folder intact. In Photoshop choose **File → Scripts → Browse…** and run `ImportExport-PhotoCraft.jsx`. Choose **Open…** to try `Orbit.pcraft`, or select the inner `manifest.json` for a directory bundle. The document opens as an unsaved copy. Run the script again and choose **Export…** to create a single `.pcraft` file. Clear **Keep layers** for a merged copy. For a permanent Scripts menu entry, copy the folder into Photoshop’s `Presets/Scripts/` and restart Photoshop.
 
-During layered export, the extension compares the recomposed layers with Illustrator’s rendering. If alpha or any premultiplied color channel differs by more than one 8-bit level, it displays **Illustrator · Composite** and stores the individual images in **Illustrator · Layers**. Hide the composite and show the group to work with those images. Exporting the group again flattens its contents.
+Tested on Apple Silicon with Photoshop 28.1.0 in RGB 8/16-bit. This extension uses a temporary local PSD. It does not register a file type in Open or Save As. Keep the original for complex text, effects, adjustments and smart objects. Maximum 30,000 px per side, 100 MP and 2 GiB per archive or decoded payload. PSD and memory limits also apply. The Mac build is ad hoc signed and has not been notarized.
 
-On import, adjustments, clipping, and some blend modes can require a merged image. If a visible text layer or smart object has no stored rendering, save the file in PhotoCraft with **Save Full-Size Composite** enabled and try again.
+## 简体中文
 
-## Color and file limits
+解压后请将文件保存在同一文件夹。在 Photoshop 中选择 **文件 → 脚本 → 浏览…**，运行 `ImportExport-PhotoCraft.jsx`。点击 **打开…** 可试用附带的 `Orbit.pcraft`。如需打开文件夹格式的文档，请选择其中的 `manifest.json`。导入后会创建未保存的副本。再次运行脚本，点击 **导出…** 保存为单个 `.pcraft` 文件。取消勾选 **保留图层** 可合并副本。若要常驻脚本菜单，请将整个文件夹复制到 Photoshop 的 `Presets/Scripts/` 后重启。
 
-Exports use 8-bit RGB at 72 ppi, with one pixel per Illustrator point. The extension embeds the RGB ICC profile in the document, thumbnail, preview, and full-size composite. If it cannot identify the RGB profile, it stops the export. Check the document’s color settings and use a tagged RGB document.
-
-CMYK separations, spot colors, HDR values, and 16-bit or 32-bit precision are not preserved.
-
-| Limit | Maximum |
-| --- | --- |
-| Canvas width or height | 16,383 px |
-| Canvas area | 67,108,864 pixels |
-| Separate layers | 128 layers and 134,217,728 total pixels |
-| Input ZIP archive | 1 GiB |
-| Decoded tiles and assets combined | 1 GiB |
-
-## Sample files
-
-Open these files with **Separate layers** enabled.
-
-- [Layers.pcraft](samples/Layers.pcraft) — Show the hidden top layer to reveal a red shape.
-- [Typography.pcraft](samples/Typography.pcraft) — Inspect vertical and horizontal Japanese text, blur, and the hidden group of source images.
-- [Display-P3.pcraft](samples/Display-P3.pcraft) — Check how Illustrator converts a tagged Display P3 color into the document’s working space.
-
-## Compatibility
-
-The Apple Silicon build was tested with Illustrator 2027 (31.0.1) in Japanese. The interface supports English, Japanese, and Simplified Chinese. The macOS package is locally signed and has not been notarized by Apple. Windows and Intel Mac builds remain unverified.
-
-## Building from source
-
-On macOS, install Xcode Command Line Tools, Rust 1.95 or later, Python 3, curl, and tar. Run the build script from the source root.
-
-```sh
-./scripts/build-mac.sh
-```
-
-The first build downloads pinned dependencies into `.vendor/` and the local Cargo cache. Run `dist/ImportExport-PhotoCraft/ImportExport-PhotoCraft.jsx` from Illustrator after the build. The source tree includes `DEVELOPMENT.md` with test instructions, Windows build notes, and the roadmap.
+已在 Apple Silicon 和 Photoshop 28.1.0 上验证 RGB 8/16 位。扩展使用本地临时 PSD，不会在“打开”或“另存为”中注册格式。文字、效果、调整图层和智能对象可能存在差异，请保留原件。单边上限为 30,000 像素，总计一亿像素。压缩包与解码后的数据各限 2 GiB，同时受 PSD 和内存限制。Mac 版本采用临时签名，未经公证。

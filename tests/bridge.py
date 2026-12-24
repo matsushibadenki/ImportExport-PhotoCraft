@@ -30,7 +30,7 @@ def run(request):
 reply = run("temp")
 assert reply.startswith("OK\n"), reply
 directory = Path(unquote(reply.splitlines()[1]))
-assert directory.name.startswith("PhotoCraft-")
+assert directory.name.startswith("ImportExport-PhotoCraft-")
 directory.rmdir()
 assert run("bad input").startswith("ERROR\n")
 print("Bridge OK")

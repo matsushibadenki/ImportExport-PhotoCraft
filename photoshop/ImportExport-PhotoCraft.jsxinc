@@ -1,0 +1,121 @@
+// Photoshop ExtendScript (ES3). Only paths and status text cross the native ABI.
+function importExportPhotoCraft(home) {
+    var locale = String(app.locale || $.locale).toLowerCase();
+    var windows = File.fs === "Windows";
+    function t(en, ja, zh) {
+        return locale.indexOf("ja") === 0 ? ja : (locale.indexOf("zh") === 0 ? zh : en);
+    }
+    var errors = {
+        CANVAS_LIMIT: t("Canvas exceeds 30,000 px per side or 100 MP.", "一辺30,000 pxまたは1億画素を超えています。", "画布单边超过 30,000 像素或总计超过一亿像素。"),
+        FILE_EXISTS: t("Choose a different file name.", "別のファイル名を指定してください。", "请选择其他文件名。"),
+        FILE_LIMIT: t("File exceeds 2 GiB.", "ファイルが2 GiBを超えています。", "文件超过 2 GiB。")
+    };
+    var bridge;
+    function run(request) {
+        if (!bridge) {
+            var module = windows ? new File(home + "/ImportExport-PhotoCraft.dll") : new Folder(home + "/ImportExport-PhotoCraft.bundle");
+            bridge = new ExternalObject("lib:" + module.fsName);
+        }
+        var response = String(bridge.pcRun(request));
+        if (response.substr(0, 3) === "OK\n") return response.substring(3);
+        for (var key in errors) {
+            if (errors.hasOwnProperty(key) && response.indexOf(key) !== -1) throw Error(errors[key]);
+        }
+        throw Error(t("Conversion failed.", "変換できませんでした。", "转换失败。") + "\n" +
+            response.replace(/^ERROR\n/, ""));
+    }
+    function transfer(op, file, action) {
+        var dir = new Folder(decodeURIComponent(run("temp")));
+        if (!dir.exists || !/^ImportExport-PhotoCraft-/.test(dir.name)) throw Error("ImportExport-PhotoCraft temp");
+        var psd = new File(dir + "/transfer.psd");
+        var dialogs = app.displayDialogs;
+        try {
+            app.displayDialogs = DialogModes.NO;
+            return action(psd, function () {
+                return run([op, encodeURIComponent(file.fsName), encodeURIComponent(dir.fsName)].join("\n"));
+            });
+        } finally {
+            app.displayDialogs = dialogs;
+            if (psd.exists) psd.remove();
+            dir.remove();
+        }
+    }
+    function read(file, merged) {
+        if (/^manifest\.json$/i.test(file.name) && /\.pcraft$/i.test(file.parent.name)) file = file.parent;
+        return transfer(merged ? "merged" : "open", file, function (psd, convert) {
+            var notes = convert();
+            var source = app.open(psd);
+            try {
+                // A duplicate has no backing path. Save cannot target the scratch PSD.
+                var name = File.decode(file.name).replace(/\.pcraft$/i, "");
+                var result = source.duplicate(name || "PhotoCraft", false);
+                return {document:result, warnings:notes};
+            } finally {
+                source.close(SaveOptions.DONOTSAVECHANGES);
+            }
+        });
+    }
+    function write(file, replace, merged) {
+        var doc = app.activeDocument;
+        if (doc.width.as("px") > 30000 || doc.height.as("px") > 30000 ||
+            doc.width.as("px") * doc.height.as("px") > 100000000) throw Error(errors.CANVAS_LIMIT);
+        return transfer(replace ? "replace" : "save", file, function (psd, convert) {
+            var opts = new PhotoshopSaveOptions();
+            opts.layers = true;
+            opts.embedColorProfile = true;
+            opts.alphaChannels = true;
+            opts.spotColors = true;
+            opts.annotations = true;
+            opts.maximizeCompatibility = true;
+            var copy = merged ? doc.duplicate("PhotoCraft", true) : null;
+            try {
+                (copy || doc).saveAs(psd, opts, true, Extension.LOWERCASE);
+            } finally {
+                if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
+            }
+            return convert();
+        });
+    }
+    function show() {
+        var panel = new Window("dialog", "ImportExport-PhotoCraft");
+        panel.margins = 16;
+        panel.spacing = 12;
+        panel.alignChildren = "fill";
+        var layers = panel.add("checkbox", undefined, t("Keep layers", "レイヤーを保持", "保留图层"));
+        layers.value = true;
+        layers.helpTip = t("Clear to merge visible layers in a copy.", "オフにするとコピー上で表示レイヤーを統合します。", "取消勾选将在副本中合并可见图层。");
+        var actions = panel.add("group");
+        var load = actions.add("button", undefined, t("Open…", "開く…", "打开…"));
+        var save = actions.add("button", undefined, t("Export…", "書き出す…", "导出…"));
+        var cancel = actions.add("button", undefined, t("Cancel", "キャンセル", "取消"), {name:"cancel"});
+        load.preferredSize.width = save.preferredSize.width = cancel.preferredSize.width = 100;
+        save.enabled = app.documents.length > 0;
+        load.onClick = function () { panel.close(1); };
+        save.onClick = function () { panel.close(3); };
+        panel.defaultElement = load;
+        var choice = panel.show();
+        var file, notes, replace = false;
+        if (choice === 1) {
+            file = File.openDialog(t("Open PhotoCraft", "PhotoCraftを開く", "打开 PhotoCraft"),
+                windows ? "PhotoCraft:*.pcraft;manifest.json" : function (f) {
+                    return f instanceof Folder || /\.pcraft$/i.test(f.name) ||
+                        (/^manifest\.json$/i.test(f.name) && /\.pcraft$/i.test(f.parent.name));
+                });
+            if (!file) return;
+            notes = read(file, !layers.value).warnings;
+        } else if (choice === 3) {
+            var name = app.activeDocument.name.replace(/\.(ps[db]|pcraft|png|tiff?|jpe?g)$/i, "");
+            var proposed = new File(Folder.myDocuments + "/" + File.encode(name.replace(/[\\\/:*?"<>|]/g, "_")) + ".pcraft");
+            file = proposed.saveDlg(t("Export PhotoCraft", "PhotoCraftを書き出す", "导出 PhotoCraft"), windows ? "PhotoCraft:*.pcraft" : undefined);
+            if (!file) return;
+            if (!/\.pcraft$/i.test(file.name)) file = new File(file.absoluteURI + ".pcraft");
+            if (file.exists) {
+                if (!confirm(t("Replace this file?", "このファイルを置き換えますか？", "替换此文件？") + "\n" + file.fsName, true)) return;
+                replace = true;
+            }
+            notes = write(file, replace, !layers.value);
+        }
+        if (notes) alert(t("Conversion notes", "変換時の注意", "转换提示") + "\n\n" + notes, "ImportExport-PhotoCraft");
+    }
+    return {read:read, write:write, show:show};
+}

@@ -50,7 +50,8 @@ fn executable() -> io::Result<PathBuf> {
         return Err(io::Error::other("dladdr"));
     }
     let path = unsafe { CStr::from_ptr(info[0]) }.to_bytes();
-    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(path)).with_file_name("pcraft-engine"))
+    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(path))
+        .with_file_name("importexport-photocraft-engine"))
 }
 
 #[cfg(windows)]
@@ -70,7 +71,8 @@ fn executable() -> io::Result<PathBuf> {
     if n == 0 || n >= buf.len() {
         return Err(io::Error::last_os_error());
     }
-    Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..n])).with_file_name("pcraft-engine.exe"))
+    Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]))
+        .with_file_name("importexport-photocraft-engine.exe"))
 }
 
 fn run(input: &[u8]) -> io::Result<String> {
@@ -100,7 +102,7 @@ fn run(input: &[u8]) -> io::Result<String> {
 }
 
 /// # Safety
-/// Illustrator owns the argument and output buffers for the duration of the call.
+/// Photoshop owns the argument and output buffers for the duration of the call.
 /// Only a single UTF-8 string is accepted. Never return an executable script tag.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pcRun(arg: *const TaggedData, count: i32, out: *mut TaggedData) -> i32 {
