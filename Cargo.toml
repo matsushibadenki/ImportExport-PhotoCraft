@@ -6,11 +6,15 @@ rust-version = "1.95"
 publish = false
 
 [dependencies]
+craft-docpath = { path = ".vendor/libs/crates/docpath" }
+craft-psd = { path = ".vendor/libs/crates/psd" }
 photocraft-io = { path = ".vendor/photocraft/crates/io" }
 photocraft-format = { path = ".vendor/photocraft/crates/format" }
 photocraft-doc = { path = ".vendor/photocraft/crates/doc" }
 photocraft-compose = { path = ".vendor/photocraft/crates/compose" }
 photocraft-raster = { path = ".vendor/photocraft/crates/raster" }
+photocraft-text = { path = ".vendor/photocraft/crates/text" }
+photocraft-vector = { path = ".vendor/photocraft/crates/vector" }
 photocraft-color = { path = ".vendor/photocraft/crates/color" }
 photocraft-geom = { path = ".vendor/photocraft/crates/geom" }
 anyhow = "1"

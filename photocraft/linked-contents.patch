@@ -1,0 +1,60 @@
+--- a/crates/engine-core/src/cmd/smart_cmds/contents.rs
++++ b/crates/engine-core/src/cmd/smart_cmds/contents.rs
+@@ -544,6 +544,28 @@
+     }
+ }
+ 
++/// The original local PSD/PSB for the interactive Edit Contents command. Open it as a
++/// normal document so Save uses the original format and the existing disk-change checks.
++#[cfg(not(target_arch = "wasm32"))]
++pub fn linked_document_for_edit(s: &Session, p: &Value) -> Result<Option<String>> {
++    if s.authorize.is_some() {
++        return Ok(None);
++    }
++    let id = edit_target(s, p)?;
++    super::lock_all(s, &[id])?;
++    let st = s.active().ok_or(EngineError::NoDocument)?;
++    let source = &smart(&st.doc, id)?.source;
++    let SmartSource::Linked { path } = source else { return Ok(None) };
++    if photocraft_io::linked::is_embedded(&st.doc.metadata, source) {
++        return Ok(None);
++    }
++    let base = st.path.as_deref().map(std::path::Path::new);
++    let Ok(local) = crate::doc_path::resolve_in(path, base) else { return Ok(None) };
++    let Some(local) = local.to_str() else { return Ok(None) };
++    let layered = matches!(crate::file_cmds::extension(local).as_deref(), Some("psd" | "psb"));
++    Ok((layered && !local.starts_with("//") && !local.starts_with(r"\\")).then(|| local.to_owned()))
++}
++
+ pub(super) fn edit_contents(s: &mut Session, p: &Value) -> Result<Value> {
+     let id = edit_target(s, p)?;
+     // Refused before anything opens (#18460).
+--- a/crates/engine-core/src/cmd/smart_cmds.rs
++++ b/crates/engine-core/src/cmd/smart_cmds.rs
+@@ -470,6 +470,8 @@
+ pub(crate) use contents::on_close;
+ pub(crate) use contents::replace_placed_contents;
+ pub(crate) use contents::unreadable_warp_note;
++#[cfg(not(target_arch = "wasm32"))]
++pub use contents::linked_document_for_edit;
+ pub use contents::{Fit, commit_child, contents_of, replace_contents_bytes, replace_contents_fit, replace_contents_from_bytes};
+ use contents::{
+     convert_to_embedded, convert_to_embedded_layers, edit_contents, export_contents, is_smart_child, path_param, replace_contents, set_source, update_all,
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -80,6 +80,15 @@
+         }
+         if let Some(result) = crate::dialogs::raw_options_ui::intercept(self, id, &params) {
+             return result.map_err(EngineError::Other);
++        }
++        #[cfg(not(target_arch = "wasm32"))]
++        if id == crate::smart_objects_edit_contents_hint::COMMAND
++            && !self.automation_input
++            && !self.programmatic_playback
++            && let Some(path) = photocraft_engine::smart_cmds::linked_document_for_edit(&self.session, &params)?
++        {
++            let warnings = self.open_path(&path).map_err(EngineError::Other)?;
++            return Ok(json!({"path": path, "warnings": warnings}));
+         }
+         // Automation input also gates every step a command runs on its behalf (`actions.play`).
+         let gate = if self.automation_input && self.session.authorize.is_none() { self.services.automation_authorize } else { None };

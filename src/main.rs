@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
+use importexport_photocraft_engine::ExportOutcome;
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use std::{
     io::{self, Read},
@@ -34,10 +35,39 @@ fn main() -> Result<()> {
             && dir.symlink_metadata()?.is_dir(),
         "Invalid transfer folder"
     );
+    let (mut full_preview, mut review) = (true, false);
+    for option in fields {
+        ensure!(matches!(op, "save" | "replace"), "Invalid transfer option");
+        match option {
+            "compact" if full_preview => full_preview = false,
+            "review" if !review => review = true,
+            _ => bail!("Invalid transfer option"),
+        }
+    }
     let psd = dir.join("transfer.psd");
     let warnings = match op {
         "open" | "merged" => importexport_photocraft_engine::open(&file, &psd, op == "merged")?,
-        "save" | "replace" => importexport_photocraft_engine::save(&psd, &file, op == "replace")?,
+        "save" | "replace" => {
+            let outcome = importexport_photocraft_engine::export(
+                &psd,
+                &file,
+                op == "replace",
+                full_preview,
+                review,
+            )?;
+            match outcome {
+                ExportOutcome::Saved(notes) => {
+                    if review {
+                        println!("SAVED");
+                    }
+                    notes
+                }
+                ExportOutcome::NeedsReview { pixels, notes } => {
+                    println!("REVIEW {pixels}");
+                    notes
+                }
+            }
+        }
         _ => bail!("Invalid operation"),
     };
     print!(

@@ -8,7 +8,9 @@ function importExportPhotoCraft(home) {
     var errors = {
         CANVAS_LIMIT: t("Canvas exceeds 30,000 px per side or 100 MP.", "一辺30,000 pxまたは1億画素を超えています。", "画布单边超过 30,000 像素或总计超过一亿像素。"),
         FILE_EXISTS: t("Choose a different file name.", "別のファイル名を指定してください。", "请选择其他文件名。"),
-        FILE_LIMIT: t("File exceeds 2 GiB.", "ファイルが2 GiBを超えています。", "文件超过 2 GiB。")
+        FILE_LIMIT: t("File exceeds 2 GiB.", "ファイルが2 GiBを超えています。", "文件超过 2 GiB。"),
+        EDITABLE_DATA_MISMATCH: t("Export stopped because the file did not retain the editable document data.",
+            "編集データを保持できなかったため、書き出しを中止しました。", "导出已停止，因为文件未能保留可编辑的文档数据。")
     };
     var bridge;
     function run(request) {
@@ -24,15 +26,37 @@ function importExportPhotoCraft(home) {
         throw Error(t("Conversion failed.", "変換できませんでした。", "转换失败。") + "\n" +
             response.replace(/^ERROR\n/, ""));
     }
-    function transfer(op, file, action) {
+    function conversionNotes(reply, reviewed) {
+        if (reviewed) reply = reply.replace(/^APPEARANCE_DIFFERENCE \d+\n?/, "");
+        var lines = reply.split("\n");
+        for (var i = 0; i < lines.length; i++) {
+            var difference = /^APPEARANCE_DIFFERENCE (\d+)$/.exec(lines[i]);
+            if (difference) {
+                lines[i] = t("The layers render differently in PhotoCraft (%1 pixels). Clear Keep layers to export the Photoshop appearance as a merged copy.",
+                    "PhotoCraftでの合成結果が異なります（%1ピクセル）。Photoshopの見た目を優先する場合は「レイヤーを保持」をオフにして書き出してください。",
+                    "PhotoCraft 的合成效果有差异（%1 个像素）。如需保留 Photoshop 的外观，请取消勾选“保留图层”后导出合并副本。").replace("%1", difference[1]);
+            } else if (lines[i] === "APPEARANCE_UNAVAILABLE") {
+                lines[i] = t("Photoshop’s composite was unavailable for comparison.",
+                    "Photoshopの合成画像を比較できませんでした。", "无法比较 Photoshop 的合成图像。");
+            } else if (lines[i] === "FULL_PREVIEW_OMITTED") {
+                lines[i] = t("The full-size preview could not be included.",
+                    "原寸プレビューを含められませんでした。", "无法包含全尺寸预览。");
+            }
+        }
+        return lines.join("\n");
+    }
+    function transfer(op, file, action, compact) {
         var dir = new Folder(decodeURIComponent(run("temp")));
         if (!dir.exists || !/^ImportExport-PhotoCraft-/.test(dir.name)) throw Error("ImportExport-PhotoCraft temp");
         var psd = new File(dir + "/transfer.psd");
         var dialogs = app.displayDialogs;
         try {
             app.displayDialogs = DialogModes.NO;
-            return action(psd, function () {
-                return run([op, encodeURIComponent(file.fsName), encodeURIComponent(dir.fsName)].join("\n"));
+            return action(psd, function (review) {
+                var fields = [op, encodeURIComponent(file.fsName), encodeURIComponent(dir.fsName)];
+                if (compact) fields.push("compact");
+                if (review) fields.push("review");
+                return run(fields.join("\n"));
             });
         } finally {
             app.displayDialogs = dialogs;
@@ -40,12 +64,53 @@ function importExportPhotoCraft(home) {
             dir.remove();
         }
     }
+    function refreshLinkedDocuments(doc) {
+        var s = stringIDToTypeID;
+        var smartKey = s("smartObject");
+        var linkKey = s("link");
+        var changedKey = s("linkChanged");
+        var missingKey = s("linkMissing");
+        var failures = [];
+        var active;
+        function visit(container) {
+            for (var i = 0; i < container.layers.length; i++) {
+                var layer = container.layers[i];
+                if (layer.typename === "LayerSet") visit(layer);
+                else if (layer.kind === LayerKind.SMARTOBJECT) {
+                    try {
+                        var ref = new ActionReference();
+                        ref.putProperty(s("property"), smartKey);
+                        ref.putIdentifier(s("layer"), layer.id);
+                        var smart = executeActionGet(ref).getObjectValue(smartKey);
+                        if (!smart.hasKey(linkKey) || smart.getType(linkKey) !== DescValueType.ALIASTYPE ||
+                            !smart.hasKey(changedKey) || !smart.getBoolean(changedKey) ||
+                            (smart.hasKey(missingKey) && smart.getBoolean(missingKey))) continue;
+                        var path = smart.getPath(linkKey).fsName;
+                        if (!/\.ps[db]$/i.test(path) || path.indexOf("//") === 0 || path.indexOf("\\\\") === 0) continue;
+                        if (!active) active = doc.activeLayer;
+                        doc.activeLayer = layer;
+                        executeAction(s("placedLayerUpdateModified"), new ActionDescriptor(), DialogModes.NO);
+                    } catch (error) {
+                        failures.push(layer.name);
+                    }
+                }
+            }
+        }
+        try { visit(doc); }
+        finally { if (active && doc.activeLayer.id !== active.id) doc.activeLayer = active; }
+        return failures.length ? t("Photoshop could not refresh the linked files in the layers below.",
+            "次のレイヤーのリンクファイルを更新できませんでした。", "Photoshop 无法刷新下列图层的链接文件。") + "\n" + failures.join("\n") : "";
+    }
     function read(file, merged) {
         if (/^manifest\.json$/i.test(file.name) && /\.pcraft$/i.test(file.parent.name)) file = file.parent;
         return transfer(merged ? "merged" : "open", file, function (psd, convert) {
-            var notes = convert();
+            var notes = conversionNotes(convert());
             var source = app.open(psd);
             try {
+                if (!merged) {
+                    var refreshWarning = refreshLinkedDocuments(source);
+                    if (refreshWarning) notes += (notes ? "\n" : "") + refreshWarning;
+                }
                 // A duplicate has no backing path. Save cannot target the scratch PSD.
                 var name = File.decode(file.name).replace(/\.pcraft$/i, "");
                 var result = source.duplicate(name || "PhotoCraft", false);
@@ -55,11 +120,11 @@ function importExportPhotoCraft(home) {
             }
         });
     }
-    function write(file, replace, merged) {
+    function write(file, replace, merged, fullPreview, choose) {
         var doc = app.activeDocument;
         if (doc.width.as("px") > 30000 || doc.height.as("px") > 30000 ||
             doc.width.as("px") * doc.height.as("px") > 100000000) throw Error(errors.CANVAS_LIMIT);
-        return transfer(replace ? "replace" : "save", file, function (psd, convert) {
+        var result = transfer(replace ? "replace" : "save", file, function (psd, convert) {
             var opts = new PhotoshopSaveOptions();
             opts.layers = true;
             opts.embedColorProfile = true;
@@ -67,14 +132,74 @@ function importExportPhotoCraft(home) {
             opts.spotColors = true;
             opts.annotations = true;
             opts.maximizeCompatibility = true;
-            var copy = merged ? doc.duplicate("PhotoCraft", true) : null;
+            var copy;
+            var compatibility = app.preferences.maximizeCompatibility;
             try {
+                if (compatibility !== QueryStateType.ALWAYS) {
+                    app.preferences.maximizeCompatibility = QueryStateType.ALWAYS;
+                }
+                if (merged) copy = doc.duplicate("PhotoCraft", true);
                 (copy || doc).saveAs(psd, opts, true, Extension.LOWERCASE);
             } finally {
-                if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
+                try {
+                    if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
+                } finally {
+                    if (compatibility !== QueryStateType.ALWAYS) {
+                        app.preferences.maximizeCompatibility = compatibility;
+                    }
+                }
             }
-            return convert();
-        });
+            if (!choose || merged) return conversionNotes(convert());
+            var reply = convert(true);
+            var end = reply.indexOf("\n");
+            var status = reply.substring(0, end);
+            var notes = conversionNotes(reply.substring(end + 1));
+            if (status === "SAVED") return notes;
+            var difference = /^REVIEW (\d+)$/.exec(status);
+            if (!difference) throw Error(t("Invalid export result.", "書き出し結果を確認できませんでした。", "导出结果无效。"));
+            var decision = choose(difference[1], notes);
+            if (decision === "layers") return conversionNotes(convert(), true);
+            return decision === "merged" ? null : "";
+        }, fullPreview === false);
+        return result === null ? write(file, replace, true, fullPreview) : result;
+    }
+    function reviewAppearance(pixels, notes) {
+        var dialog = new Window("dialog", t("Review export", "書き出しを確認", "检查导出"));
+        dialog.alignChildren = "fill";
+        dialog.margins = 16;
+        var text = dialog.add("statictext", undefined,
+            t("PhotoCraft renders %1 pixels differently.",
+                "PhotoCraftでの合成結果が%1ピクセル異なります。",
+                "PhotoCraft 的合成结果有 %1 个像素不同。").replace("%1", pixels), {multiline:true});
+        text.preferredSize.width = 390;
+        if (notes) {
+            var details = dialog.add("edittext", undefined, notes, {multiline:true, readonly:true, scrolling:true});
+            details.preferredSize = [390, 100];
+        }
+        var buttons = dialog.add("group");
+        buttons.alignment = "right";
+        var cancel = buttons.add("button", undefined, t("Cancel", "キャンセル", "取消"), {name:"cancel"});
+        var layered = buttons.add("button", undefined, t("Keep layers", "レイヤーを保持", "保留图层"));
+        var merged = buttons.add("button", undefined, t("Save merged copy", "統合して保存", "保存合并副本"));
+        dialog.defaultElement = cancel;
+        layered.onClick = function () { dialog.close(2); };
+        merged.onClick = function () { dialog.close(3); };
+        var result = dialog.show();
+        return result === 2 ? "layers" : (result === 3 ? "merged" : "cancel");
+    }
+    function readFiles(files, merged) {
+        var notes = [];
+        for (var i = 0; i < files.length; i++) {
+            var file = files[i];
+            var detail;
+            try {
+                detail = read(file, merged).warnings;
+            } catch (error) {
+                detail = error.message || String(error);
+            }
+            if (detail) notes.push(File.decode(file.name) + "\n" + detail);
+        }
+        return notes.join("\n\n");
     }
     function show() {
         var panel = new Window("dialog", "ImportExport-PhotoCraft");
@@ -84,6 +209,12 @@ function importExportPhotoCraft(home) {
         var layers = panel.add("checkbox", undefined, t("Keep layers", "レイヤーを保持", "保留图层"));
         layers.value = true;
         layers.helpTip = t("Clear to merge visible layers in a copy.", "オフにするとコピー上で表示レイヤーを統合します。", "取消勾选将在副本中合并可见图层。");
+        var preview = panel.add("checkbox", undefined, t("Full-size export preview", "書き出しに原寸プレビューを含める", "导出时包含全尺寸预览"));
+        preview.value = true;
+        preview.enabled = app.documents.length > 0;
+        preview.helpTip = t("Clear to reduce file size. A thumbnail and a smaller preview are still saved.",
+            "オフにすると容量を抑えられます。サムネイルと縮小プレビューは保持されます。",
+            "取消勾选可减小文件大小，仍会保留缩略图和缩小版预览。");
         var actions = panel.add("group");
         var load = actions.add("button", undefined, t("Open…", "開く…", "打开…"));
         var save = actions.add("button", undefined, t("Export…", "書き出す…", "导出…"));
@@ -96,13 +227,13 @@ function importExportPhotoCraft(home) {
         var choice = panel.show();
         var file, notes, replace = false;
         if (choice === 1) {
-            file = File.openDialog(t("Open PhotoCraft", "PhotoCraftを開く", "打开 PhotoCraft"),
+            var files = File.openDialog(t("Open PhotoCraft", "PhotoCraftを開く", "打开 PhotoCraft"),
                 windows ? "PhotoCraft:*.pcraft;manifest.json" : function (f) {
                     return f instanceof Folder || /\.pcraft$/i.test(f.name) ||
                         (/^manifest\.json$/i.test(f.name) && /\.pcraft$/i.test(f.parent.name));
-                });
-            if (!file) return;
-            notes = read(file, !layers.value).warnings;
+                }, true);
+            if (!files) return;
+            notes = readFiles(files, !layers.value);
         } else if (choice === 3) {
             var name = app.activeDocument.name.replace(/\.(ps[db]|pcraft|png|tiff?|jpe?g)$/i, "");
             var proposed = new File(Folder.myDocuments + "/" + File.encode(name.replace(/[\\\/:*?"<>|]/g, "_")) + ".pcraft");
@@ -113,9 +244,9 @@ function importExportPhotoCraft(home) {
                 if (!confirm(t("Replace this file?", "このファイルを置き換えますか？", "替换此文件？") + "\n" + file.fsName, true)) return;
                 replace = true;
             }
-            notes = write(file, replace, !layers.value);
+            notes = write(file, replace, !layers.value, preview.value, reviewAppearance);
         }
         if (notes) alert(t("Conversion notes", "変換時の注意", "转换提示") + "\n\n" + notes, "ImportExport-PhotoCraft");
     }
-    return {read:read, write:write, show:show};
+    return {read:read, readFiles:readFiles, write:write, show:show};
 }

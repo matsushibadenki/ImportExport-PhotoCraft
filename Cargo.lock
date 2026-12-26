@@ -2066,6 +2066,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "craft-cms",
+ "craft-docpath",
+ "craft-psd",
  "percent-encoding",
  "photocraft-color",
  "photocraft-compose",
@@ -2074,6 +2076,8 @@ dependencies = [
  "photocraft-geom",
  "photocraft-io",
  "photocraft-raster",
+ "photocraft-text",
+ "photocraft-vector",
  "tempfile",
 ]
 

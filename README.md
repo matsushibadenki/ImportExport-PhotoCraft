@@ -6,7 +6,7 @@ Open and export PhotoCraft (`.pcraft`) documents in Adobe Photoshop. The plug-in
 
 1. Extract the ZIP archive and keep all files in the extracted folder together.
 2. In Photoshop, choose **File → Scripts → Browse…** and run `ImportExport-PhotoCraft.jsx`.
-3. Click **Open…** and select the included `Orbit.pcraft` sample or your own `.pcraft` file. If your document is a `.pcraft` folder, select the `manifest.json` file inside it.
+3. Click **Open…** and select the included `Orbit.pcraft` sample or one or more of your own `.pcraft` files. If your document is a `.pcraft` folder, select the `manifest.json` file inside it. If one file fails to open, the plug-in continues with the rest and reports the error.
 4. Edit the document in Photoshop. It opens as a new, unsaved copy.
 5. Run the script again, click **Export…**, and choose a destination. The plug-in saves a single `.pcraft` file and adds the extension automatically if needed.
 
@@ -19,13 +19,27 @@ To add **ImportExport-PhotoCraft** to the **File → Scripts** menu, copy the en
 - **Open…** renders the PhotoCraft document as a single layer.
 - **Export…** merges the visible Photoshop layers in a copy, leaving the original document intact.
 
-Text, smart objects, adjustment layers, effects, and PhotoCraft-specific features may change during conversion. For important work, keep the original and export under a new name. The conversion library reports detailed warnings in English.
+For 8-bit, 16-bit, and 32-bit RGB exports up to 8 megapixels, the plug-in compares the PhotoCraft render with Photoshop’s composite at the document’s color depth. If a layered export shows a difference beyond the comparison tolerance, Photoshop asks whether to keep layers, save a merged copy, or cancel before writing the file.
+
+Clear **Full-size export preview** to reduce file size. The thumbnail and smaller preview are still included.
+
+**Keep layers** preserves editable text, vector shapes, and adjustments that both applications can represent. Tested examples include text with mixed styles, filled and stroked vector shapes, clipped Brightness/Contrast adjustments, pixel masks, and embedded smart objects. Text uses the installed font when an exact face is available. Install the same fonts on both systems for consistent typography.
+
+PhotoCraft smart objects that reference a source by relative path are resolved from the selected document’s location and embedded in the Photoshop copy when the source is available. The embedded content remains editable. Changes to the external source no longer update that copy.
+
+### Editing a linked PSD or PSB
+
+For a Photoshop smart object linked to a local PSD or PSB, keep the source file at its original path. Open the parent `.pcraft` in PhotoCraft, open the linked file, and save your edits to that file. Use **Layer → Smart Objects → Update Modified Content** to refresh the parent in PhotoCraft, then save the parent `.pcraft`. When the plug-in opens that parent in Photoshop, it restores the original external link and asks Photoshop to refresh modified local PSD and PSB links.
+
+In the standard PhotoCraft build, open the source using **File → Open…**. The separate **PhotoCraft Linked Contents** build opens the original file directly from **Layer → Smart Objects → Edit Contents**. Use **File → Save** in the source tab, then return to the parent. The source repository includes the PhotoCraft patch and the macOS build script, `scripts/build-photocraft-mac.sh`.
+
+Application-specific features and unsupported settings may change during conversion. The conversion library reports detailed warnings in English.
 
 ## Compatibility and limits
 
 The plug-in was tested on an Apple Silicon Mac running the Japanese edition of Photoshop 2027 (28.1.0).
 
-- **Color depth** — We tested 8-bit and 16-bit RGB documents in Photoshop. Only the Rust conversion engine was tested with 32-bit RGB. Rounding can cause small color differences, especially along translucent edges.
+- **Color depth** — We tested 8-bit, 16-bit, and 32-bit RGB documents in Photoshop. Rounding can cause small color differences, especially along translucent edges. Embedded previews use 8-bit RGB.
 - **Canvas size** — Each side can be up to 30,000 pixels, with a maximum of 100 million pixels per document.
 - **File size** — Each input or output archive is limited to 2 GiB. The combined size of decompressed tiles and binary data is also limited to 2 GiB. PSD format limits and available memory may prevent conversion of smaller documents.
 - **Temporary files** — Photoshop may pause while the plug-in converts a document using a local temporary PSD. The plug-in normally removes the PSD when conversion finishes. A crash or forced quit may leave it in the temporary folder.
