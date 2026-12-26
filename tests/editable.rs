@@ -229,3 +229,110 @@ fn relative_smart_object_remains_editable_as_embedded_content() -> anyhow::Resul
     }
     Ok(())
 }
+
+#[test]
+fn relative_layered_sources_are_external_and_share_the_original_placement_frame()
+-> anyhow::Result<()> {
+    use craft_psd::smart::{iter_linked_records, linked_files};
+
+    let project = tempfile::tempdir()?;
+    let scratch = tempfile::tempdir()?;
+    let assets = project.path().join("assets");
+    fs::create_dir(&assets)?;
+    let input = project.path().join("native.pcraft");
+    let transfer = scratch.path().join("transfer.psd");
+    let output = project.path().join("return.pcraft");
+    let mut doc = Document::new("Project", Size::new(64, 48), ColorMode::Rgb, SampleType::U8);
+    for (name, copies) in [("Logo 100%.psd", 2), ("素材.psb", 1)] {
+        let mut source = Document::new("Asset", Size::new(32, 24), ColorMode::Rgb, SampleType::U8);
+        let mut pixels = Surface::new(source.pixel_format());
+        pixels.fill_rect(
+            photocraft_geom::Rect::new(1, 1, 5, 5),
+            &[0.25, 0.4, 0.7, 1.0],
+        );
+        source
+            .layers
+            .push(Layer::new("Art", LayerContent::Raster(pixels.clone())));
+        fs::write(
+            assets.join(name),
+            photocraft_io::export(&source, name, &Default::default())?.bytes,
+        )?;
+        let mut smart = SmartObject::new(
+            SmartSource::Linked {
+                path: format!("assets/{name}"),
+            },
+            Affine::IDENTITY,
+            Some(pixels),
+        );
+        smart.source_size = Some(source.size);
+        for instance in 0..copies {
+            doc.layers.push(Layer::new(
+                format!("{name} {instance}"),
+                LayerContent::Smart(smart.clone()),
+            ));
+        }
+    }
+    fs::write(&input, native::save_to_bytes(&doc, &Default::default())?)?;
+    let warnings = open(&input, &transfer, false)?;
+    assert!(!warnings.iter().any(|note| note.contains("was embedded")));
+    let psd = craft_psd::PsdFile::from_bytes(&fs::read(&transfer)?)?;
+    let records = psd
+        .global_blocks
+        .iter()
+        .find(|block| &block.key == b"lnkE")
+        .unwrap();
+    let records = linked_files(&records.data);
+    assert_eq!(records.len(), 2);
+    assert!(
+        records
+            .iter()
+            .all(|r| r.kind == *b"liFE" && r.data.is_none())
+    );
+    assert!(
+        !psd.global_blocks
+            .iter()
+            .filter(|b| &b.key == b"lnk2")
+            .flat_map(|b| iter_linked_records(&b.data))
+            .any(|r| r.item().is_some_and(|i| i.starts_with(b"liFD")))
+    );
+    let placed: Vec<_> = psd
+        .layer_info
+        .unwrap()
+        .layers
+        .iter()
+        .filter_map(craft_psd::LayerRecord::smart_object)
+        .collect();
+    assert_eq!(placed.len(), 3);
+    assert_eq!(
+        placed
+            .iter()
+            .filter(|p| p.uuid
+                == records
+                    .iter()
+                    .find(|r| r.name.starts_with("Logo"))
+                    .unwrap()
+                    .uuid)
+            .count(),
+        2
+    );
+    save(&transfer, &output, false)?;
+    let returned = native::load_path(&output)?;
+    for layer in &returned.layers {
+        let LayerContent::Smart(smart) = &layer.content else {
+            panic!("expected external smart object")
+        };
+        let source_name = layer.name.rsplit_once(' ').unwrap().0;
+        assert_eq!(
+            smart.source,
+            SmartSource::Linked {
+                path: format!("assets/{source_name}")
+            }
+        );
+        let placed = photocraft_io::smart_map::parse_sold(smart.psd_raw.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            photocraft_io::smart_map::stored_size(&placed.descriptor),
+            Some((32.0, 24.0))
+        );
+    }
+    Ok(())
+}

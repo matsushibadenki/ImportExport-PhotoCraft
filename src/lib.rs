@@ -91,18 +91,22 @@ pub fn open(path: &Path, psd: &Path, merged: bool) -> Result<Vec<String>> {
     check(&doc)?;
     let mut warnings = codec::open_warnings(&doc);
     warnings.extend(editable::prepare(&mut doc));
-    if merged {
+    let links = if merged {
         let scratch = photocraft_raster::spill::read_error_generation();
         merge_layers(&mut doc);
         photocraft_raster::spill::check_since(scratch).map_err(anyhow::Error::msg)?;
+        external_links::TransferLinks::default()
     } else {
-        external_links::for_photoshop(&mut doc);
-    }
+        external_links::for_photoshop(&mut doc, path, &mut warnings)
+    };
     let options = codec::ExportOptions {
         document_path: Some(path.to_owned()),
         ..Default::default()
     };
-    let result = codec::encode_with(&doc, "transfer.psd", &options, &Interrupt::NONE)?;
+    let mut result = codec::encode_with(&doc, "transfer.psd", &options, &Interrupt::NONE)?;
+    if let codec::Encoded::Psd(psd) = &mut result.encoded {
+        links.finish(psd);
+    }
     warnings.extend(result.warnings);
     let mut file = std::fs::File::create_new(psd)?;
     result.encoded.write_to(&mut file)?;
@@ -162,7 +166,7 @@ pub fn export(
         "Incomplete Photoshop data"
     );
     check(&import.document)?;
-    external_links::for_photocraft(&mut import.document);
+    external_links::for_photocraft(&mut import.document, path);
     let name = path
         .file_name()
         .and_then(|s| s.to_str())

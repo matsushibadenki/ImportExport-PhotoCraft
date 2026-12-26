@@ -25,11 +25,11 @@ Clear **Full-size export preview** to reduce file size. The thumbnail and smalle
 
 **Keep layers** preserves editable text, vector shapes, and adjustments that both applications can represent. Tested examples include text with mixed styles, filled and stroked vector shapes, clipped Brightness/Contrast adjustments, pixel masks, and embedded smart objects. Text uses the installed font when an exact face is available. Install the same fonts on both systems for consistent typography.
 
-PhotoCraft smart objects that reference a source by relative path are resolved from the selected document’s location and embedded in the Photoshop copy when the source is available. The embedded content remains editable. Changes to the external source no longer update that copy.
-
 ### Editing a linked PSD or PSB
 
-For a Photoshop smart object linked to a local PSD or PSB, keep the source file at its original path. Open the parent `.pcraft` in PhotoCraft, open the linked file, and save your edits to that file. Use **Layer → Smart Objects → Update Modified Content** to refresh the parent in PhotoCraft, then save the parent `.pcraft`. When the plug-in opens that parent in Photoshop, it restores the original external link and asks Photoshop to refresh modified local PSD and PSB links.
+Local PSD and PSB Smart Objects created in either app stay externally linked in Photoshop. Relative paths resolve from the folder containing the selected `.pcraft`. On export, linked assets inside the destination folder tree are stored as relative paths, so you can move that project folder with its assets. Assets elsewhere keep absolute paths. PhotoCraft sources such as linked `.pcraft` documents are embedded when they can be read.
+
+Open the parent `.pcraft` in PhotoCraft, open the linked PSD or PSB, and save your edits to that file. Use **Layer → Smart Objects → Update Modified Content** to refresh the parent in PhotoCraft, then save the parent `.pcraft`. When the plug-in opens that parent in Photoshop, it restores the external link and asks Photoshop to refresh modified sources.
 
 In the standard PhotoCraft build, open the source using **File → Open…**. The separate **PhotoCraft Linked Contents** build opens the original file directly from **Layer → Smart Objects → Edit Contents**. Use **File → Save** in the source tab, then return to the parent. The source repository includes the PhotoCraft patch and the macOS build script, `scripts/build-photocraft-mac.sh`.
 

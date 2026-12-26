@@ -59,6 +59,11 @@ def linked_asset():
     return "external.psb" if choice.exists() and choice.read_text().strip() == "external.psb" else "external.psd"
 
 
+def assert_external_source(source):
+    assert source["kind"] == "linked"
+    assert (DOCUMENTS / source["path"]).resolve() == (DOCUMENTS / linked_asset()).resolve()
+
+
 def originate(pc):
     root = WORKSPACE.parents[1]
     fixtures = root / "target" / "host-fixtures"
@@ -102,7 +107,7 @@ def edit_return(pc, input_path):
     layers = inspect(pc)
     assert layers["Type"]["text"]["text"] == "Photoshop: café 日本語"
     assert layers["Contrast"]["adjustment"]["params"]["brightness"] == 38
-    assert layers["External asset"]["smartSource"]["path"] == str(DOCUMENTS / linked_asset())
+    assert_external_source(layers["External asset"]["smartSource"])
     pc.run("type.edit", layer=layers["Type"]["id"], text="PhotoCraft return: café")
     pc.run("layer.setAdjustment", layer=layers["Contrast"]["id"], brightness=45, contrast=58)
     pc.run("layer.layerStyle.dropShadow", layer=layers["Vector"]["id"], distance=21, size=12,
@@ -125,7 +130,7 @@ def edit_return(pc, input_path):
 def prepare_linked_edit(pc, input_path):
     pc.request("app.open", path=input_path)
     layers = inspect(pc)
-    assert layers["External asset"]["smartSource"] == {"kind": "linked", "path": str(DOCUMENTS / linked_asset())}
+    assert_external_source(layers["External asset"]["smartSource"])
     pc.run("layer.select", layer=layers["External asset"]["id"])
 
 
@@ -140,7 +145,7 @@ def edit_linked_source(pc):
 def save_linked_parent(pc):
     layers = inspect(pc)
     asset = linked_asset()
-    assert layers["External asset"]["smartSource"] == {"kind": "linked", "path": str(DOCUMENTS / asset)}
+    assert_external_source(layers["External asset"]["smartSource"])
     # Capture the parent with its prior layer rendering to test Photoshop's refresh on import.
     pc.request("app.save", path="linked-return.pcraft", pcraftFullComposite=True)
     pc.request("app.open", path=asset)
@@ -156,7 +161,7 @@ def verify_link():
         with ZipFile(DOCUMENTS / name) as archive:
             manifest = json.loads(archive.read("manifest.json"))
         external = next(layer for layer in layers_in(manifest["document"]["layers"]) if layer["name"] == "External asset")
-        assert external["content"]["source"] == {"kind": "linked", "path": str(DOCUMENTS / linked_asset())}
+        assert_external_source(external["content"]["source"])
     report = DOCUMENTS / "photoshop-status.txt"
     assert report.stat().st_mtime_ns >= (DOCUMENTS / "phase.txt").stat().st_mtime_ns, "Run the current Photoshop test"
     status = report.read_text(encoding="utf-8-sig")
@@ -195,9 +200,7 @@ def verify():
 
     filters = final["Smart"]["content"]["smart_filters"]
     assert [effect["params"]["radius"] for effect in filters] == [2.75, 5.5]
-    assert final["External asset"]["content"]["source"] == {
-        "kind": "linked", "path": str(DOCUMENTS / linked_asset()),
-    }
+    assert_external_source(final["External asset"]["content"]["source"])
     assert (DOCUMENTS / "photoshop-status.txt").read_text(encoding="utf-8-sig").startswith("PASS RETURN ")
     print("Both-app round trip passed: type runs, clipped adjustment, paired shadows, disabled overlay, embedded edits, smart filters and external link.")
 

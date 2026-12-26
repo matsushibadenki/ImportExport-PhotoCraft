@@ -82,14 +82,25 @@ function importExportPhotoCraft(home) {
                         ref.putProperty(s("property"), smartKey);
                         ref.putIdentifier(s("layer"), layer.id);
                         var smart = executeActionGet(ref).getObjectValue(smartKey);
-                        if (!smart.hasKey(linkKey) || smart.getType(linkKey) !== DescValueType.ALIASTYPE ||
-                            !smart.hasKey(changedKey) || !smart.getBoolean(changedKey) ||
-                            (smart.hasKey(missingKey) && smart.getBoolean(missingKey))) continue;
-                        var path = smart.getPath(linkKey).fsName;
+                        if (!smart.hasKey(linkKey) || smart.getType(linkKey) !== DescValueType.ALIASTYPE) continue;
+                        var missing = smart.hasKey(missingKey) && smart.getBoolean(missingKey);
+                        var changed = smart.hasKey(changedKey) && smart.getBoolean(changedKey);
+                        if (!missing && !changed) continue;
+                        var file = smart.getPath(linkKey);
+                        var path = file.fsName;
                         if (!/\.ps[db]$/i.test(path) || path.indexOf("//") === 0 || path.indexOf("\\\\") === 0) continue;
+                        if (missing && !file.exists) continue;
                         if (!active) active = doc.activeLayer;
                         doc.activeLayer = layer;
-                        executeAction(s("placedLayerUpdateModified"), new ActionDescriptor(), DialogModes.NO);
+                        var update = new ActionDescriptor();
+                        if (missing) {
+                            // A generated record carries the exact file path but
+                            // has no platform-specific alias. Let Photoshop bind it.
+                            update.putPath(charIDToTypeID("null"), file);
+                            executeAction(s("placedLayerRelinkToFile"), update, DialogModes.NO);
+                        } else {
+                            executeAction(s("placedLayerUpdateModified"), update, DialogModes.NO);
+                        }
                     } catch (error) {
                         failures.push(layer.name);
                     }

@@ -23,7 +23,7 @@ Windows x64はMSVC用Developer PowerShellで `./scripts/build-windows.ps1` を�
 - 最大800万画素のRGB文書では、Photoshopが白背景に合成して保存したRGB値とアルファを、PSDに記録された深度で読み込みます。黒と白の背景上で比較し、8bitでは2階調、16bitでは8階調、32bitでは値の大きさに応じた許容差を超えたピクセル数を報告します。32bitの比較は1.0を超えるHDR値も扱います。
 - レイヤーを保持して書き出す場合は、外観差があると保存前に確認を表示します。レイヤー保持を選ぶと転送用PSDから保存を再実行し、統合を選ぶとPhotoshopで表示レイヤーを統合したコピーを使います。
 - 読み込み時、内容と一致しないテキストのPSD記述子を再生成します。PostScript名がない場合は、インストール済みの同じファミリー・ウェイト・傾きのフォントから補います。テキストやシェイプの描画キャッシュがない場合は、メモリ上限内で生成します。
-- 相対パスの素材は元の文書を基準に解決します。PhotoCraftでパスだけを持つスマートオブジェクトは、素材を読み込めればPSDに埋め込み、内部の編集データを維持します。外部素材との同期は解除されます。
+- 相対パスは選択した `.pcraft` のフォルダを基準に解決します。ローカルのPSD／PSBは外部リンクとして転送し、必要に応じてPhotoshopのリンク処理で再接続します。`.pcraft` への書き出しでは、保存先のフォルダ配下にあるPSD／PSBを相対パスで記録します。リンク先が `.pcraft` の場合は、読み込める素材を埋め込みに変換します。
 - 書き出したバンドルを開き直し、レイヤーの内容と設定、チャンネル、パス、レイヤーカンプ、埋め込み素材を含むPSD補助ブロックを照合します。
 - macOSのバンドルはローカルテスト用のアドホック署名です。配布には署名・公証と依存ライセンスの確認が必要です。
 
@@ -39,7 +39,7 @@ Photoshop 28.1.0で、RGB 8bitテストの再保存・統合保存と元の表�
 
 ## 両アプリの往復試験
 
-PhotoCraft 0.24.6とPhotoshop 2027（28.1.0）で実施しました。Photoshopの外部リンクが、PhotoCraftではPSD内部IDとして残るだけで、元のローカルパスを参照できない問題を確認しました。ローカル絶対パスをPhotoCraft用に復元し、同じ素材を参照している場合はPhotoshopに元のリンクレコードを戻すように修正しました。
+PhotoCraft 0.24.6とPhotoshop 2027（28.1.0）で実施しました。Photoshopの外部リンクが、PhotoCraftではPSD内部IDとして残り、元のローカルパスを参照できない問題を修正しました。ローカルパスをPhotoCraft用に復元し、同じ素材を参照している場合はPhotoshopに元のリンクレコードを戻します。
 
 再現するには、上記の編集用試験文書を生成し、プラグインをビルドします。PhotoCraftデスクトップ版を専用の設定フォルダと操作範囲で起動します。
 
@@ -82,6 +82,20 @@ CARGO_HOME="$PWD/target/cargo" CARGO_TARGET_DIR="$desktop/build" \
   --bin linked-contents-smoke -- "$PWD/target/dual-app/documents"
 ```
 
+### PhotoCraftで新規配置したPSD／PSBの往復試験
+
+macOS arm64のPhotoCraft 0.24.6とPhotoshop 28.1.0で確認しました。PhotoCraftの「リンクを配置」と同じネイティブコマンドで、空白と `%` を含むPSDと、日本語のファイル名を持つPSBを配置しました。PhotoCraftが保存した絶対パスの文書と、同じレイヤーのリンクを相対パスにした試験文書を、実際にPhotoshopで開きました。
+
+相対パスの試験では、両アプリから元のPSD／PSBを編集・保存しました。Photoshopから書き出した親文書と素材を別フォルダにコピーし、コピー先の素材をPhotoCraftで再編集しました。元のフォルダを残した状態でPhotoshopに読み込み、コピー先のファイルが「コンテンツを編集」で開くこと、レイヤー名・不透明度・親文書での配置と表示色が一致すること、再書き出し後も相対リンクが残ることを確認しました。
+
+再現するには、上記の制御設定でPhotoCraftを起動し、`python3 tests/native-links.py origin` で素材を作成します。前節の `linked-contents-smoke` の最終行を以下に置き換えて実行し、試験用の親文書を作成します。
+
+```sh
+  --bin linked-contents-smoke -- "$PWD/target/dual-app/documents/native-links" native-origin
+```
+
+`python3 tests/native-links.py edit` でPhotoCraftから編集・保存し、Photoshopの「ファイル → スクリプト → 参照…」で `tests/native-links.jsx` を実行します。`python3 tests/native-links.py return` でフォルダのコピーとPhotoCraft側の再編集を行い、Photoshopで同じスクリプトを実行します。最後に `python3 tests/native-links.py verify` で `PASS VERIFY` と出力文書の相対リンクを確認します。
+
 ## ロードマップ
 
 - 🟢 [Done] macOS arm64、RGB 8/16bit、レイヤーとグループ、非表示、不透明度、乗算、ICC、統合コピー、日英中の操作画面
@@ -91,6 +105,7 @@ CARGO_HOME="$PWD/target/cargo" CARGO_TARGET_DIR="$desktop/build" \
 - 🟢 [Done] 両デスクトップ版での再編集・往復試験と、Photoshopで作成されたローカル素材リンクの復元
 - 🟢 [Done] 公式版PhotoCraftで編集し直した外部PSD／PSBを、Photoshopに戻した際の表示更新とリンク維持
 - 🟢 [Done] 修正版PhotoCraftの「コンテンツを編集」から外部PSDへ保存し、Photoshopで再編集できることを検証
+- 🟢 [Done] PhotoCraftで新規配置したPSD／PSBをPhotoshopで外部リンクとして編集し、相対パスでプロジェクトを移動した後も両アプリで編集・保存できることを検証
 - 🟠 [Next] Adobe Photoshop C++ SDKを使うファイル形式プラグインと、標準保存ダイアログでの6文字の拡張子の検証
-- 🔴 [Later] 高度な文字組み、PhotoCraftで新規作成した素材リンクのPhotoshopへの移行、調整レイヤーと効果の対応範囲を拡充
+- 🔴 [Later] 高度な文字組み、調整レイヤーと効果の対応範囲を拡充
 - ⭕️ [Pending] Windows x64とIntel Macの実機検証、Developer ID署名と公証
