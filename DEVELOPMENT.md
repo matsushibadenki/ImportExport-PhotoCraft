@@ -19,6 +19,7 @@ Windows x64はMSVC用Developer PowerShellで `./scripts/build-windows.ps1` を�
 - `photoshop/` がPhotoshopのスクリプトメニュー、ファイル選択、複製とPSD保存を担当します。画素をJavaScriptで扱いません。
 - `bridge/lib.rs` はPhotoshopのExternalObject ABIに合わせたRust製のネイティブライブラリです。固定された隣接実行ファイルをシェルを介さず呼び出します。パーサーと描画用スレッドは変換ごとに終了します。
 - `src/main.rs` はパーセントエンコードしたパスと操作名を標準入力から受け付けます。`src/lib.rs` は [PhotoCraft](https://github.com/storytold/photocraft/tree/f1707fe6d3c058b392aa10fcef045ddaaa404780) のネイティブ形式・合成・PSD変換と [craft-libs](https://github.com/storytold/craft-libs/tree/0352075f0a8acbd2e88290c6036838079dc6b6ea) を利用します。
+- 読み込み時は転送データの形式に合わせて `.psd` または `.psb` を付けます。書き出し時にPhotoshopが一時PSDを保存できなかった場合は、キャンセル時を除きPSBで再試行します。レイヤー保持と統合コピーの両方で同じ転送処理を使います。
 - 書き出しはPSDまたはPSBのヘッダー、キャンバス寸法、デコード結果を確認します。新しいバンドルを再読込し、サイズ・深度・カラーモード・ICC・最上位レイヤー数を検証します。原寸プレビューはオプションです。新規保存は既存ファイルを置換しません。確認済みの上書きは同じディレクトリ内で一時ファイルを置換します。
 - 最大800万画素のRGB文書では、Photoshopが白背景に合成して保存したRGB値とアルファを、PSDに記録された深度で読み込みます。黒と白の背景上で比較し、8bitでは2階調、16bitでは8階調、32bitでは値の大きさに応じた許容差を超えたピクセル数を報告します。32bitの比較は1.0を超えるHDR値も扱います。
 - レイヤーを保持して書き出す場合は、外観差があると保存前に確認を表示します。レイヤー保持を選ぶと転送用PSDから保存を再実行し、統合を選ぶとPhotoshopで表示レイヤーを統合したコピーを使います。
@@ -106,6 +107,8 @@ macOS arm64のPhotoCraft 0.24.6とPhotoshop 28.1.0で確認しました。PhotoC
 - 🟢 [Done] 公式版PhotoCraftで編集し直した外部PSD／PSBを、Photoshopに戻した際の表示更新とリンク維持
 - 🟢 [Done] 修正版PhotoCraftの「コンテンツを編集」から外部PSDへ保存し、Photoshopで再編集できることを検証
 - 🟢 [Done] PhotoCraftで新規配置したPSD／PSBをPhotoshopで外部リンクとして編集し、相対パスでプロジェクトを移動した後も両アプリで編集・保存できることを検証
-- 🟠 [Next] Adobe Photoshop C++ SDKを使うファイル形式プラグインと、標準保存ダイアログでの6文字の拡張子の検証
+- 🟢 [Done] PSD／PSBの転送ファイル名を実データに合わせ、PSD保存失敗時にPSBで再試行する処理を追加
+- 🟠 [Next] Adobe Photoshop C++ SDKを使うファイル形式プラグイン。形式登録後、標準ダイアログで `.pcraft` が表示されることと、保存時の既定名・拡張子あり・拡張子なしの各入力が `.pcraft` にそろうことを検証する。SDKの取得にはAdobe IDでのログインが必要。[AdobeのSDK取得ガイド](https://medium.com/adobetech/locate-and-download-the-photoshop-c-sdk-4f0e55f091ae)
 - 🔴 [Later] 高度な文字組み、調整レイヤーと効果の対応範囲を拡充
+- ⭕️ [Pending] 大容量文書を使ったPSB自動切り替えとPhotoshop実機での往復検証
 - ⭕️ [Pending] Windows x64とIntel Macの実機検証、Developer ID署名と公証

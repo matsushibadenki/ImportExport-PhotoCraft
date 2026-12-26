@@ -5,13 +5,13 @@ mod editable;
 mod external_links;
 
 use anyhow::{Context, Result, ensure};
-use craft_psd::{FileSource, Source};
+use craft_psd::{FileSource, Source, Version};
 use photocraft_color::ColorMode;
 use photocraft_doc::{Document, Layer, LayerContent};
 use photocraft_format as native;
 use photocraft_io as codec;
 use photocraft_raster::Interrupt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub enum ExportOutcome {
     Saved(Vec<String>),
@@ -81,6 +81,26 @@ fn merge_layers(doc: &mut Document) {
 }
 
 pub fn open(path: &Path, psd: &Path, merged: bool) -> Result<Vec<String>> {
+    write_transfer(path, merged, |_| psd.to_owned())
+}
+
+pub fn open_transfer(path: &Path, dir: &Path, merged: bool) -> Result<Vec<String>> {
+    write_transfer(path, merged, |version| dir.join(transfer_name(version)))
+}
+
+pub fn transfer_name(version: Version) -> &'static str {
+    if version.is_psb() {
+        "transfer.psb"
+    } else {
+        "transfer.psd"
+    }
+}
+
+fn write_transfer(
+    path: &Path,
+    merged: bool,
+    output: impl FnOnce(Version) -> PathBuf,
+) -> Result<Vec<String>> {
     check_extension(path)?;
     let mut doc = if path.is_dir() {
         native::load_path_with(path, &limits())?
@@ -103,13 +123,14 @@ pub fn open(path: &Path, psd: &Path, merged: bool) -> Result<Vec<String>> {
         document_path: Some(path.to_owned()),
         ..Default::default()
     };
-    let mut result = codec::encode_with(&doc, "transfer.psd", &options, &Interrupt::NONE)?;
-    if let codec::Encoded::Psd(psd) = &mut result.encoded {
-        links.finish(psd);
-    }
+    let result = codec::encode_with(&doc, "psd", &options, &Interrupt::NONE)?;
+    let codec::Encoded::Psd(mut psd) = result.encoded else {
+        anyhow::bail!("Expected a PSD or PSB transfer");
+    };
+    links.finish(&mut psd);
     warnings.extend(result.warnings);
-    let mut file = std::fs::File::create_new(psd)?;
-    result.encoded.write_to(&mut file)?;
+    let mut file = std::fs::File::create_new(output(psd.written_version()))?;
+    psd.write_to(&mut file)?;
     file.sync_all()?;
     Ok(warnings)
 }
@@ -145,8 +166,8 @@ pub fn export(
     let mut header = [0; 26];
     source.get().read_at(0, &mut header)?;
     let transfer_name = match &header[..6] {
-        b"8BPS\x00\x01" => "transfer.psd",
-        b"8BPS\x00\x02" => "transfer.psb",
+        b"8BPS\x00\x01" => transfer_name(Version::Psd),
+        b"8BPS\x00\x02" => transfer_name(Version::Psb),
         _ => anyhow::bail!("Expected PSD or PSB"),
     };
     let height = u32::from_be_bytes(header[14..18].try_into()?);

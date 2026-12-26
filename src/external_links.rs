@@ -77,8 +77,11 @@ impl TransferLinks {
             block.data.extend(self.external);
             block.padding = None;
         } else {
-            psd.global_blocks
-                .push(TaggedBlock::new(*b"lnkE", self.external));
+            let mut block = TaggedBlock::new(*b"lnkE", self.external);
+            if psd.written_version().is_psb() {
+                block.signature = *b"8B64";
+            }
+            psd.global_blocks.push(block);
         }
     }
 }

@@ -1,10 +1,15 @@
-use importexport_photocraft_engine::{ExportOutcome, export, open, save, save_with_preview};
+use importexport_photocraft_engine::{ExportOutcome, export, open, save};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use photocraft_color::{BlendMode, ColorMode, PixelFormat, SampleType};
 use photocraft_doc::{AlphaChannel, Document, Layer, LayerContent, LayerMask};
 use photocraft_format as native;
 use photocraft_geom::Size;
 use photocraft_raster::Surface;
-use std::fs;
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
 
 fn fixture(depth: SampleType) -> Document {
     let mut doc = Document::new("Check", Size::new(299, 270), ColorMode::Rgb, depth);
@@ -77,7 +82,9 @@ fn check(depth: SampleType) -> anyhow::Result<()> {
 
 #[test]
 fn psb_compact_export_reports_a_composite_mismatch() -> anyhow::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = tempfile::Builder::new()
+        .prefix("ImportExport-PhotoCraft-")
+        .tempdir()?;
     let psb = dir.path().join("transfer.psb");
     let out = dir.path().join("compact.pcraft");
     let mut doc = fixture(SampleType::U8);
@@ -89,9 +96,35 @@ fn psb_compact_export_reports_a_composite_mismatch() -> anyhow::Result<()> {
     transfer.image_data = photocraft_io::document_to_psd(&doc)?.image_data;
     transfer.promote_to_psb()?;
     fs::write(&psb, transfer.to_bytes()?)?;
-    let notes = save_with_preview(&psb, &out, false, false)?;
+    let encode = |path: &std::path::Path| {
+        utf8_percent_encode(path.to_str().unwrap(), NON_ALPHANUMERIC).to_string()
+    };
+    let request = format!(
+        "save\n{}\n{}\ncompact\npsb",
+        encode(&out),
+        encode(dir.path())
+    );
+    let run = |options: &str| -> anyhow::Result<String> {
+        let mut engine = Command::new(env!("CARGO_BIN_EXE_importexport-photocraft-engine"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        write!(engine.stdin.take().unwrap(), "{request}{options}")?;
+        let result = engine.wait_with_output()?;
+        anyhow::ensure!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        Ok(String::from_utf8(result.stdout)?)
+    };
+    assert_eq!(run("\nreview")?.lines().next(), Some("REVIEW 1"));
+    assert!(!out.exists());
+
+    let notes = run("")?;
     assert!(
-        notes.iter().any(|note| note == "APPEARANCE_DIFFERENCE 1"),
+        notes.lines().any(|note| note == "APPEARANCE_DIFFERENCE 1"),
         "{notes:?}"
     );
     let bytes = fs::read(&out)?;

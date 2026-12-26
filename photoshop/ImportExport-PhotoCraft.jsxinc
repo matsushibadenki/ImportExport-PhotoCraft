@@ -49,18 +49,21 @@ function importExportPhotoCraft(home) {
         var dir = new Folder(decodeURIComponent(run("temp")));
         if (!dir.exists || !/^ImportExport-PhotoCraft-/.test(dir.name)) throw Error("ImportExport-PhotoCraft temp");
         var psd = new File(dir + "/transfer.psd");
+        var psb = new File(dir + "/transfer.psb");
         var dialogs = app.displayDialogs;
         try {
             app.displayDialogs = DialogModes.NO;
-            return action(psd, function (review) {
+            return action(psd, psb, function (review, large) {
                 var fields = [op, encodeURIComponent(file.fsName), encodeURIComponent(dir.fsName)];
                 if (compact) fields.push("compact");
                 if (review) fields.push("review");
+                if (large) fields.push("psb");
                 return run(fields.join("\n"));
             });
         } finally {
             app.displayDialogs = dialogs;
             if (psd.exists) psd.remove();
+            if (psb.exists) psb.remove();
             dir.remove();
         }
     }
@@ -114,9 +117,9 @@ function importExportPhotoCraft(home) {
     }
     function read(file, merged) {
         if (/^manifest\.json$/i.test(file.name) && /\.pcraft$/i.test(file.parent.name)) file = file.parent;
-        return transfer(merged ? "merged" : "open", file, function (psd, convert) {
+        return transfer(merged ? "merged" : "open", file, function (psd, psb, convert) {
             var notes = conversionNotes(convert());
-            var source = app.open(psd);
+            var source = app.open(psb.exists ? psb : psd);
             try {
                 if (!merged) {
                     var refreshWarning = refreshLinkedDocuments(source);
@@ -131,11 +134,29 @@ function importExportPhotoCraft(home) {
             }
         });
     }
+    function saveTransfer(doc, psd, psb, options) {
+        try {
+            doc.saveAs(psd, options, true, Extension.LOWERCASE);
+            return false;
+        } catch (error) {
+            if (error.number === 8007) throw error;
+            if (psd.exists) psd.remove();
+        }
+        var s = stringIDToTypeID;
+        var format = new ActionDescriptor();
+        format.putBoolean(s("maximizeCompatibility"), true);
+        var save = new ActionDescriptor();
+        save.putObject(s("as"), s("largeDocumentFormat"), format);
+        save.putPath(s("in"), psb);
+        save.putBoolean(s("copy"), true);
+        executeAction(s("save"), save, DialogModes.NO);
+        return true;
+    }
     function write(file, replace, merged, fullPreview, choose) {
         var doc = app.activeDocument;
         if (doc.width.as("px") > 30000 || doc.height.as("px") > 30000 ||
             doc.width.as("px") * doc.height.as("px") > 100000000) throw Error(errors.CANVAS_LIMIT);
-        var result = transfer(replace ? "replace" : "save", file, function (psd, convert) {
+        var result = transfer(replace ? "replace" : "save", file, function (psd, psb, convert) {
             var opts = new PhotoshopSaveOptions();
             opts.layers = true;
             opts.embedColorProfile = true;
@@ -143,14 +164,14 @@ function importExportPhotoCraft(home) {
             opts.spotColors = true;
             opts.annotations = true;
             opts.maximizeCompatibility = true;
-            var copy;
+            var copy, large;
             var compatibility = app.preferences.maximizeCompatibility;
             try {
                 if (compatibility !== QueryStateType.ALWAYS) {
                     app.preferences.maximizeCompatibility = QueryStateType.ALWAYS;
                 }
                 if (merged) copy = doc.duplicate("PhotoCraft", true);
-                (copy || doc).saveAs(psd, opts, true, Extension.LOWERCASE);
+                large = saveTransfer(copy || doc, psd, psb, opts);
             } finally {
                 try {
                     if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
@@ -160,8 +181,8 @@ function importExportPhotoCraft(home) {
                     }
                 }
             }
-            if (!choose || merged) return conversionNotes(convert());
-            var reply = convert(true);
+            if (!choose || merged) return conversionNotes(convert(false, large));
+            var reply = convert(true, large);
             var end = reply.indexOf("\n");
             var status = reply.substring(0, end);
             var notes = conversionNotes(reply.substring(end + 1));
@@ -169,7 +190,7 @@ function importExportPhotoCraft(home) {
             var difference = /^REVIEW (\d+)$/.exec(status);
             if (!difference) throw Error(t("Invalid export result.", "書き出し結果を確認できませんでした。", "导出结果无效。"));
             var decision = choose(difference[1], notes);
-            if (decision === "layers") return conversionNotes(convert(), true);
+            if (decision === "layers") return conversionNotes(convert(false, large), true);
             return decision === "merged" ? null : "";
         }, fullPreview === false);
         return result === null ? write(file, replace, true, fullPreview) : result;

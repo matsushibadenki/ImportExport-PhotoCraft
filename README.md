@@ -42,5 +42,5 @@ The plug-in was tested on an Apple Silicon Mac running the Japanese edition of P
 - **Color depth** — We tested 8-bit, 16-bit, and 32-bit RGB documents in Photoshop. Rounding can cause small color differences, especially along translucent edges. Embedded previews use 8-bit RGB.
 - **Canvas size** — Each side can be up to 30,000 pixels, with a maximum of 100 million pixels per document.
 - **File size** — Each input or output archive is limited to 2 GiB. The combined size of decompressed tiles and binary data is also limited to 2 GiB. PSD format limits and available memory may prevent conversion of smaller documents.
-- **Temporary files** — Photoshop may pause while the plug-in converts a document using a local temporary PSD. The plug-in normally removes the PSD when conversion finishes. A crash or forced quit may leave it in the temporary folder.
+- **Temporary files** — Photoshop may pause while the plug-in converts a document using a local temporary PSD or PSB. Export retries with PSB if Photoshop cannot save the temporary PSD. The plug-in removes the transfer files when conversion finishes. A crash or forced quit may leave files in the temporary folder.
 - **macOS signing** — The Mac build uses an ad hoc signature. It has no Developer ID signature and has not been notarized.

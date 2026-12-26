@@ -36,18 +36,22 @@ fn main() -> Result<()> {
         "Invalid transfer folder"
     );
     let (mut full_preview, mut review) = (true, false);
+    let mut version = craft_psd::Version::Psd;
     for option in fields {
         ensure!(matches!(op, "save" | "replace"), "Invalid transfer option");
         match option {
             "compact" if full_preview => full_preview = false,
             "review" if !review => review = true,
+            "psb" if !version.is_psb() => version = craft_psd::Version::Psb,
             _ => bail!("Invalid transfer option"),
         }
     }
-    let psd = dir.join("transfer.psd");
     let warnings = match op {
-        "open" | "merged" => importexport_photocraft_engine::open(&file, &psd, op == "merged")?,
+        "open" | "merged" => {
+            importexport_photocraft_engine::open_transfer(&file, &dir, op == "merged")?
+        }
         "save" | "replace" => {
+            let psd = dir.join(importexport_photocraft_engine::transfer_name(version));
             let outcome = importexport_photocraft_engine::export(
                 &psd,
                 &file,
